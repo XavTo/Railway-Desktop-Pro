@@ -110,6 +110,7 @@ class StartupServer(http.server.ThreadingHTTPServer):
 
 
 def wait_for_resources(home, port, prepare_home):
+    """Return False only for a requested shutdown; fail startup on timeout."""
     def attempt():
         problems = resource_problems(home, os.environ)
         if problems:
@@ -146,8 +147,8 @@ def wait_for_resources(home, port, prepare_home):
                         print('[railway] Startup resources available. Starting the desktop.', flush=True)
                         return True
                     if time.monotonic() >= deadline:
-                        print('[railway] Resources still insufficient after 10 minutes. Stopping the service.', flush=True)
-                        return False
+                        print('[railway] Startup failed: resources still insufficient after 10 minutes.', flush=True)
+                        raise SystemExit(1)
                     server.problems = problems
                 return False
             finally:
