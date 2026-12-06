@@ -161,9 +161,22 @@ class StartupResourcesTests(unittest.TestCase):
         prepare = Mock()
         event.return_value.wait.return_value = False
         with patch('startup_resources.resource_problems', return_value=['storage too small']) as check:
-            self.assertFalse(wait_for_resources(pathlib.Path('/config'), 3000, prepare))
+            with self.assertRaises(SystemExit) as failure:
+                wait_for_resources(pathlib.Path('/config'), 3000, prepare)
+        self.assertEqual(failure.exception.code, 1)
         self.assertEqual(check.call_count, 2)
         event.return_value.wait.assert_called_once_with(3)
+        prepare.assert_not_called()
+
+    @patch('startup_resources.signal.signal')
+    @patch('startup_resources.threading.Thread')
+    @patch('startup_resources.threading.Event')
+    @patch('startup_resources.StartupServer')
+    @patch('startup_resources.resource_problems', return_value=['volume missing'])
+    def test_requested_shutdown_while_waiting_does_not_report_startup_failure(self, _probe, _server, event, *_):
+        prepare = Mock()
+        event.return_value.wait.return_value = True
+        self.assertFalse(wait_for_resources(pathlib.Path('/config'), 3000, prepare))
         prepare.assert_not_called()
 
 
