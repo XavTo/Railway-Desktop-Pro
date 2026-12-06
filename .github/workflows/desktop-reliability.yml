@@ -2,7 +2,10 @@ name: Desktop container smoke test
 
 on:
   push:
-    branches: [validation/desktop-startup]
+    branches: [main, validation/desktop-startup, 'codex/ubuntu-healthcheck-*']
+    paths: ['ubuntu/**', '.github/workflows/desktop-reliability.yml']
+  pull_request:
+    paths: ['ubuntu/**', '.github/workflows/desktop-reliability.yml']
 
 permissions:
   contents: read
@@ -15,10 +18,14 @@ jobs:
       fail-fast: false
       matrix:
         distro: [ubuntu]
+        memory: [500m, 1g]
     env:
       DISTRO: ${{ matrix.distro }}
+      TEST_MEMORY: ${{ matrix.memory }}
     steps:
       - uses: actions/checkout@v4
+      - name: Test startup failure and clean shutdown
+        run: python3 -m unittest discover -s ubuntu/tests -v
       - name: Build the image
         run: docker build --tag "desktop-test:$DISTRO" "$DISTRO"
       - name: Verify startup, XFCE recovery, and volume persistence
@@ -36,8 +43,9 @@ jobs:
           trap cleanup EXIT
 
           start_desktop() {
-            docker run -d --name "$name" --memory 512m --publish 127.0.0.1::3000 \
+            docker run -d --name "$name" --memory "$TEST_MEMORY" --cpus 1 --publish 127.0.0.1::3000 \
               --mount "type=volume,source=$volume,target=/config" \
+              --env RAILWAY_ENVIRONMENT_ID=smoke-test \
               --env "PASSWORD=$password" --env CUSTOM_USER= --env PORT= --env VNC_RESOLUTION= \
               "desktop-test:$DISTRO" >/dev/null
             address=$(docker port "$name" 3000/tcp)
@@ -57,6 +65,7 @@ jobs:
           start_desktop
           test "$(curl -sS -o /dev/null -w '%{http_code}' "http://$address/vnc.html")" = 401
           curl -fsS -u "admin:$password" "http://$address/vnc.html" -o /dev/null
+          PASSWORD="$password" python3 ubuntu/tests/check_desktop_connection.py "http://$address"
           old_pid=$(docker exec "$name" pgrep -u headless -xo xfce4-session)
           docker exec "$name" kill -TERM "$old_pid"
           for attempt in {1..30}; do
@@ -76,3 +85,4 @@ jobs:
 
           start_desktop
           test "$(docker exec -u headless "$name" cat /config/railway-smoke.txt)" = persisted
+          PASSWORD="$password" python3 ubuntu/tests/check_desktop_connection.py "http://$address"

@@ -12,6 +12,7 @@ The repository contains `ubuntu/` and `chromium/`. Select the corresponding Rail
 - Login: `CUSTOM_USER=admin` and the generated `PASSWORD` from Railway Variables. Minimum 16 characters.
 - Resolution: `VNC_RESOLUTION=1440x900`, configurable between 800x600 and 2560x1440.
 - Volume: `/config`, used as the unprivileged `headless` user's entire home.
+- Ubuntu Railway Healthcheck Path: `/healthz`, with a 600-second timeout. A deployment is ready only when the actual desktop is ready.
 - Open the generated HTTPS domain; the noVNC client connects automatically. It supports keyboard, pointer, remote resize and clipboard text.
 - Files downloaded or saved to `/config/Downloads` can also be downloaded through the authenticated `/files/` URL.
 - Chromium starts with an example page. Its profile, bookmarks and history live in `/config/.config/chromium`.
@@ -34,7 +35,7 @@ Only data under `/config` survives a restart or redeploy: files, downloads, desk
 
 This is a desktop container, not a full VM or systemd server. Sessions are shared by clients using the same login. GPU, audio/video conferencing and independent multi-user sessions are not part of these templates. Allow about 1–2 GB RAM for ordinary use; browser tabs can require more. Normal Railway usage and backup billing apply.
 
-Ubuntu shows a diagnostic page when the service has less than 500 MB of RAM, the `/config` volume is missing or read-only, or it has less than 32 MiB free. The service rechecks every 15 seconds and starts the desktop if resources become available. The manual `/healthz` endpoint reports HTTP 503 while the desktop is unavailable. If the issue persists for 10 minutes, the service stops cleanly. Adjust the resources, then restart the deployment in Railway. Logging out of XFCE starts a fresh desktop session inside the same container.
+Ubuntu shows a diagnostic page when the service has less than 500 MB of RAM, the `/config` volume is missing or read-only, or it has less than 32 MiB free. The service rechecks every 15 seconds and starts the desktop if resources become available. The `/healthz` endpoint reports HTTP 503 while the desktop is unavailable. If the issue persists for 10 minutes, startup fails with exit code 1 so Railway can report the failure and apply its restart policy. A requested shutdown still exits cleanly. Adjust the resources, then restart the deployment in Railway. Logging out of XFCE starts a fresh desktop session inside the same container.
 
 Use the Railway volume backup controls to restore data; changing or deleting the volume discards its files. Review image updates and back up before upgrading. Immutable image digests keep a tested upstream version reproducible; package installation during the build still receives Ubuntu repository updates.
 
